@@ -1,4 +1,5 @@
-const plugin = require('./plugin')
+const plugin = require('./plugin');
+
 (function (root, factory, undef) {
     if (typeof module.exports === 'object' && typeof exports === "object") {
         // CommonJS, factory can require any module
