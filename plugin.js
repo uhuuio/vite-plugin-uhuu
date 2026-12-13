@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
+const JSZip = require('jszip');
 
 // Build tooling routinely writes artifacts into a project's `public/` folder,
 // and Vite copies `public/` into the output directory verbatim -- dotfiles
@@ -121,9 +122,6 @@ const plugin = function (options = {}) {
     const stamp = options.stamp ?? true;
 
     const makeZip = function (outputDir, fileName) {
-        // Required lazily so a missing optional install cannot break `vite dev`,
-        // which imports this config even though the plugin only applies on build.
-        const JSZip = require('jszip');
         const zip = new JSZip();
         const distPath = path.resolve(outputDir);
         const skipped = [];
@@ -169,24 +167,28 @@ const plugin = function (options = {}) {
             });
     };
 
-    let outputDir = 'dist';
+    let outputDir = null;
     let projectRoot = process.cwd();
+    let watching = false;
 
     return {
         name: 'vite-plugin-uhuu',
-        apply(config, { command, mode }) {
-            return command === 'build' || mode.includes('build');
-        },
+        // `vite` (the dev server) never packages anything: only `vite build` does.
+        apply: 'build',
         configResolved(resolvedConfig) {
-            // Resolve against the project, not this plugin's own location inside
-            // node_modules -- `build.outDir` is relative to the Vite root.
-            const base = resolvedConfig?.envDir || resolvedConfig?.root || process.cwd();
-            outputDir = path.resolve(base, resolvedConfig?.build?.outDir || 'dist');
-            projectRoot = resolvedConfig?.root || base;
+            // `build.outDir` is relative to the Vite root.
+            projectRoot = resolvedConfig.root;
+            outputDir = path.resolve(projectRoot, resolvedConfig.build.outDir || 'dist');
+            watching = Boolean(resolvedConfig.build.watch);
+            if (watching) {
+                console.log(`[vite-plugin-uhuu] watch mode: not writing ${zipName} or the build stamp. Run \`vite build\` to package the template.`);
+            }
         },
         // Awaited, so the build cannot finish before the archive is written.
         async closeBundle() {
-            if (!fs.existsSync(outputDir)) return;
+            // Every rebuild in watch mode would otherwise re-run git and re-zip
+            // the whole output, for a package nobody uploads mid-edit.
+            if (watching || !outputDir || !fs.existsSync(outputDir)) return;
             // Before the archive, so the package carries the stamp too.
             if (stamp) writeStamp(outputDir, projectRoot);
             await makeZip(outputDir, zipName);

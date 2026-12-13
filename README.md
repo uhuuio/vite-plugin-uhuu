@@ -1,7 +1,7 @@
 # vite-plugin-uhuu
 
-Uhuu.io template builder plugin for vite. Zips the build output into `uhuu.zip`
-so the template can be uploaded to the Uhuu platform.
+Uhuu.io template builder plugin for vite. `vite build` zips the build output
+into `uhuu.zip` so the template can be uploaded to the Uhuu platform.
 
 Edit `vite.config.js`
 
@@ -13,6 +13,24 @@ import uhuu from 'vite-plugin-uhuu'
     plugins:[uhuu()]
 }
 ```
+
+Add it unconditionally: the plugin only runs on `vite build`, so there is no
+need to switch it on per npm script.
+
+## Develop and package
+
+```bash
+npm run dev     # vite: dev server with hot reload, nothing is packaged
+npm run build   # vite build: writes dist/, the build stamp and dist/uhuu.zip
+```
+
+To work against the Uhuu Editor, connect it to the dev server URL (for example
+`https://localhost:5173`; the editor requires HTTPS). The editor loads the dev
+server directly, so it never needs `dist/` or a zip.
+
+`vite build --watch` still builds, but skips the stamp and `uhuu.zip`: every
+rebuild would otherwise re-run git and re-compress the whole output for a
+package nobody uploads mid-edit. Run `vite build` when you want the package.
 
 ## Excluding files from the package
 
@@ -74,6 +92,18 @@ The stamp says which commit a page is; it is not proof of who built it. Pass
 `stamp: false` to turn it off.
 
 ## Changelog
+
+### 2.0.0
+
+- Only `vite build` packages. `vite build --watch` no longer writes the build
+  stamp or `uhuu.zip` on every rebuild; run `vite build` for the package.
+  Replace a `concurrently "vite" "vite build --watch"` script with `vite`.
+- The plugin applies to `vite build` only. A dev server started with a mode
+  containing `build` (`vite --mode build-x`) no longer loads it.
+- `build.outDir` resolves against the Vite root. It used to resolve against
+  `envDir`, so a project whose `envDir` pointed elsewhere zipped the wrong folder.
+- Removed the unused `index.js` wrapper; only `plugin.js` is published.
+- Added tests (`npm test`).
 
 ### 1.2.0
 
