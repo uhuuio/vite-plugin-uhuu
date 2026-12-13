@@ -37,7 +37,48 @@ Pass `exclude: []` to restore the pre-1.1.0 behaviour of zipping everything.
 
 `fileName` renames the archive (default `uhuu.zip`).
 
+## Build stamp
+
+Since `1.2.0`, every build writes `uhuu-build.json` beside `index.html` (and so
+inside `uhuu.zip`), and adds `<meta name="uhuu-build" content="<commit>">` to
+`index.html`:
+
+```json
+{
+  "schema": "uhuu.build.v1",
+  "commit": "b5ba4fe4b5c19ddee029c31151e02a91b30c6f71",
+  "repository": "owner/name",
+  "directory": "templates/go-company-profile",
+  "ref": "main",
+  "dirty": false,
+  "builder": "cloudflare-workers",
+  "builtAt": "2026-12-08T19:05:34.191Z"
+}
+```
+
+A template deployed by a pipeline is served from a URL that shows a different
+build after every deploy; the stamp lets the page itself say which commit it
+was built from.
+
+- `commit` comes from the pipeline (`VERCEL_GIT_COMMIT_SHA`, `CF_PAGES_COMMIT_SHA`,
+  `WORKERS_CI_COMMIT_SHA`, `GITHUB_SHA`, `CI_COMMIT_SHA`), otherwise from
+  `git rev-parse HEAD`.
+- `repository` is `owner/name` only. A remote URL is never written, since a CI
+  remote can carry a token.
+- `directory` is the Vite root relative to the repository root.
+- `dirty` is true when the template folder has uncommitted changes, so the build
+  is not exactly `commit`.
+- Anything that cannot be determined is `null`. The stamp never fails a build.
+
+The stamp says which commit a page is; it is not proof of who built it. Pass
+`stamp: false` to turn it off.
+
 ## Changelog
+
+### 1.2.0
+
+- Write the build stamp (`uhuu-build.json` and `<meta name="uhuu-build">`); add
+  the `stamp` option.
 
 ### 1.1.0
 
