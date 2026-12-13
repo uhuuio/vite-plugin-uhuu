@@ -62,6 +62,8 @@ const detectBuilder = () => {
     if (process.env.CF_PAGES) return 'cloudflare-pages';
     if (process.env.WORKERS_CI) return 'cloudflare-workers';
     if (process.env.GITHUB_ACTIONS) return 'github-actions';
+    // The Uhuu build worker runs `npm run build` inside AWS Lambda.
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME) return 'aws-lambda';
     if (process.env.CI) return 'ci';
     return 'local';
 };
@@ -170,6 +172,7 @@ const plugin = function (options = {}) {
     let outputDir = null;
     let projectRoot = process.cwd();
     let watching = false;
+    let written = false;
 
     return {
         name: 'vite-plugin-uhuu',
@@ -184,11 +187,21 @@ const plugin = function (options = {}) {
                 console.log(`[vite-plugin-uhuu] watch mode: not writing ${zipName} or the build stamp. Run \`vite build\` to package the template.`);
             }
         },
+        buildStart() {
+            written = false;
+        },
+        writeBundle() {
+            written = true;
+        },
         // Awaited, so the build cannot finish before the archive is written.
         async closeBundle() {
             // Every rebuild in watch mode would otherwise re-run git and re-zip
             // the whole output, for a package nobody uploads mid-edit.
             if (watching || !outputDir || !fs.existsSync(outputDir)) return;
+            // Vite still closes the bundle when a build fails after it started
+            // writing; the output folder then holds the previous build, which
+            // must not be stamped and shipped as this one.
+            if (!written) return;
             // Before the archive, so the package carries the stamp too.
             if (stamp) writeStamp(outputDir, projectRoot);
             await makeZip(outputDir, zipName);

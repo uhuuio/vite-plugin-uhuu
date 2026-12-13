@@ -99,6 +99,36 @@ test('the dev server does not load the plugin', async () => {
     }
 });
 
+test('a failed build does not package the previous output', async () => {
+    const { build } = await import('vite');
+    const root = fixture();
+    await build(config(root));
+    const dist = path.join(root, 'dist');
+    fs.unlinkSync(path.join(dist, 'uhuu.zip'));
+    fs.unlinkSync(path.join(dist, 'uhuu-build.json'));
+
+    const failing = { name: 'fail', generateBundle() { this.error('boom'); } };
+    await assert.rejects(build(config(root, { plugins: [uhuu(), failing] })));
+
+    assert.ok(!fs.existsSync(path.join(dist, 'uhuu.zip')), 'stale output was zipped');
+    assert.ok(!fs.existsSync(path.join(dist, 'uhuu-build.json')), 'stale output was stamped');
+});
+
+test('a build inside AWS Lambda says so in the stamp', () => {
+    const keys = ['AWS_LAMBDA_FUNCTION_NAME', 'VERCEL', 'CF_PAGES', 'WORKERS_CI', 'GITHUB_ACTIONS', 'CI'];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    keys.forEach((key) => delete process.env[key]);
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'uhuu-builder-cicd-worker';
+    try {
+        assert.equal(uhuu.buildStamp(fs.mkdtempSync(path.join(os.tmpdir(), 'vite-plugin-uhuu-'))).builder, 'aws-lambda');
+    } finally {
+        keys.forEach((key) => {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+        });
+    }
+});
+
 test('the stamp option turns the stamp off but still zips', async () => {
     const { build } = await import('vite');
     const root = fixture();

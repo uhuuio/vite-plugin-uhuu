@@ -32,6 +32,27 @@ server directly, so it never needs `dist/` or a zip.
 rebuild would otherwise re-run git and re-compress the whole output for a
 package nobody uploads mid-edit. Run `vite build` when you want the package.
 
+## Upgrading from 1.x
+
+Nothing has to change for `npm run build`: a config that adds `uhuu()` only
+when `npm_lifecycle_event` is `build` (or `uhuu`) keeps working, and so does
+one that always adds it. The zip lands where it did before, including
+`./../../public/<name>/` in lerna monorepos.
+
+What changes is the `uhuu` script (`concurrently "vite" "vite build --watch"`).
+It still runs, but its watch build no longer writes `uhuu.zip`, so it is now
+just a slower `vite`. To retire it:
+
+- Use `npm run dev` for development and `npm run build` for the package.
+- If `mkcert()` is only added for the `uhuu` event, add it for the dev server
+  instead (it applies to `vite` only), so the Uhuu Editor still gets HTTPS.
+- Drop `concurrently` from `devDependencies`.
+
+Coming from `1.1.0` (the last 1.x on npm), builds also start writing the
+[build stamp](#build-stamp): `uhuu-build.json` in the output directory and the
+zip, and a `<meta name="uhuu-build">` tag in `index.html` when the commit is
+known. Pass `stamp: false` to keep the output as it was.
+
 ## Excluding files from the package
 
 Vite copies everything in `public/` into the build output verbatim, **including
@@ -57,7 +78,7 @@ Pass `exclude: []` to restore the pre-1.1.0 behaviour of zipping everything.
 
 ## Build stamp
 
-Since `1.2.0`, every build writes `uhuu-build.json` beside `index.html` (and so
+Since `2.0.0`, every build writes `uhuu-build.json` beside `index.html` (and so
 inside `uhuu.zip`), and adds `<meta name="uhuu-build" content="<commit>">` to
 `index.html`:
 
@@ -84,6 +105,8 @@ was built from.
 - `repository` is `owner/name` only. A remote URL is never written, since a CI
   remote can carry a token.
 - `directory` is the Vite root relative to the repository root.
+- `builder` is `vercel`, `cloudflare-pages`, `cloudflare-workers`,
+  `github-actions`, `aws-lambda`, `ci` or `local`.
 - `dirty` is true when the template folder has uncommitted changes, so the build
   is not exactly `commit`.
 - Anything that cannot be determined is `null`. The stamp never fails a build.
@@ -102,10 +125,14 @@ The stamp says which commit a page is; it is not proof of who built it. Pass
   containing `build` (`vite --mode build-x`) no longer loads it.
 - `build.outDir` resolves against the Vite root. It used to resolve against
   `envDir`, so a project whose `envDir` pointed elsewhere zipped the wrong folder.
+- A build that fails after Vite started writing no longer stamps and zips the
+  previous build's output left in the output directory.
+- The stamp's `builder` is `aws-lambda` for builds inside AWS Lambda (the Uhuu
+  build worker), instead of `local`.
 - Removed the unused `index.js` wrapper; only `plugin.js` is published.
 - Added tests (`npm test`).
 
-### 1.2.0
+### 1.2.0 (not published to npm; first released as part of 2.0.0)
 
 - Write the build stamp (`uhuu-build.json` and `<meta name="uhuu-build">`); add
   the `stamp` option.
